@@ -4,7 +4,7 @@
 
 It installs on Android like a native app and shows up in the phone's Share menu.
 
-**Live app:** https://YOUR-ADDRESS.onrender.com &nbsp;·&nbsp; **Stack:** React · TypeScript · Tailwind CSS · Vite · Express · Supabase (Postgres, Auth, pgvector)
+**Live app:** https://curio-pt5g.onrender.com &nbsp;·&nbsp; **Stack:** React · TypeScript · Tailwind CSS · Vite · Express · Supabase (Postgres, Auth, pgvector)
 
 ![Curio's library: a grid of saved links grouped into colour-coded collections](screenshots/library.png)
 
