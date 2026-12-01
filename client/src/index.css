@@ -1,0 +1,125 @@
+@import "tailwindcss";
+/* Archivo with both weight and width axes: we use it expanded and heavy for
+   headlines, normal width for body text. One family, two voices. */
+@import "@fontsource-variable/archivo/wdth.css";
+
+/*
+ * Curio design tokens: neobrutalism.
+ * Flat colour, true black outlines, hard offset shadows, no blur, no gradients.
+ * Tailwind v4 turns these into utilities: --color-paper -> bg-paper, etc.
+ */
+@theme {
+  --color-paper: #dfe4ff;      /* page background: periwinkle */
+  --color-sheet: #ffffff;      /* cards, dialogs */
+  --color-ink: #000000;        /* text, outlines, shadows */
+  --color-ink-soft: #2b2b33;   /* secondary text */
+  --color-muted: #5b5d6b;      /* tertiary text */
+  --color-line: #000000;
+
+  /* Primary action colour */
+  --color-marigold: #ffd23f;
+
+  /* Collection pigments (names match the database CHECK constraint) */
+  --color-moss: #9be564;    /* lime */
+  --color-plum: #b79cff;    /* grape */
+  --color-lagoon: #3dd6c6;  /* teal */
+  --color-ochre: #ffd23f;   /* lemon */
+  --color-brick: #ff7152;   /* tomato */
+  --color-cobalt: #6cb8ff;  /* sky */
+  --color-rose: #ff9ecf;    /* bubblegum */
+  --color-slate: #c9ccd8;   /* concrete */
+
+  --font-display: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 10px;
+}
+
+/* Reusable neobrutal building blocks */
+@utility brutal {
+  border: 2.5px solid var(--color-ink);
+  box-shadow: 4px 4px 0 var(--color-ink);
+}
+
+@utility brutal-sm {
+  border: 2px solid var(--color-ink);
+  box-shadow: 2px 2px 0 var(--color-ink);
+}
+
+/* Things you press move toward their shadow, like a physical button. */
+@utility pressable {
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+  &:hover {
+    transform: translate(-2px, -2px);
+    box-shadow: 6px 6px 0 var(--color-ink);
+  }
+  &:active {
+    transform: translate(3px, 3px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+}
+
+@utility pressable-sm {
+  transition: transform 90ms ease-out, box-shadow 90ms ease-out;
+  &:hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 3px 3px 0 var(--color-ink);
+  }
+  &:active {
+    transform: translate(2px, 2px);
+    box-shadow: 0 0 0 var(--color-ink);
+  }
+}
+
+@utility headline {
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-stretch: 125%;
+  letter-spacing: -0.02em;
+  line-height: 0.95;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    min-height: 100dvh;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background: var(--color-marigold);
+    color: var(--color-ink);
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+}
+
+/* Dialogs drop into place when opened. */
+@keyframes drop {
+  from { opacity: 0; transform: translate(6px, 18px); }
+  to { opacity: 1; transform: translate(0, 0); }
+}
+
+@utility animate-rise {
+  animation: drop 200ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}

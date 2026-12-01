@@ -1,0 +1,38 @@
+# Render Blueprint: tells Render how to build and run Curio.
+# In Render: New > Blueprint > pick this repository. Render reads this file,
+# asks for the three secret values marked "sync: false", and deploys.
+#
+# One web service does everything: Express answers /api/... and also serves the
+# built React app, so the app and the API share one https address.
+
+services:
+  - type: web
+    name: curio
+    runtime: node
+    plan: free
+    region: singapore # closest free region to India; change to oregon/frankfurt/etc. if you live elsewhere
+    healthCheckPath: /api/health
+
+    # 1. install everything  2. build server + app  3. download the AI search model now, not on first use
+    buildCommand: npm ci && npm run build && npm run warm-model -w server
+    startCommand: cd server && NODE_ENV=production node dist/server.js
+
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+
+      # Supabase: Project Settings > API Keys (same values as your server/.env)
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+
+      # "Ask your library" and hard categorisation cases. Free Gemini key: aistudio.google.com
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: LLM_MODEL
+        value: gemini-3.5-flash-lite
+      - key: LLM_REASONING_EFFORT
+        value: low

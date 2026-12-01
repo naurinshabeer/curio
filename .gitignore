@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.vercel
+server/.cache/
+
+# Private notes: kept on this computer, never pushed
+docs/
