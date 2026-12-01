@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
-import type { AskAnswer, Collection, CollectionInput, ContentType, Link, LinkPreview, LinkUpdate, NewLink } from "@/types";
+import type { AskAnswer, Collection, CollectionInput, ContentType, Link, LinkPreview, LinkUpdate, NewLink, Suggestion } from "@/types";
 
 /**
  * One place that holds the library data and every action on it.
@@ -53,6 +53,7 @@ interface LibraryValue {
   getLink: (id: string | null) => Link | undefined;
 
   previewLink: (url: string) => Promise<LinkPreview>;
+  suggestCollection: (page: LinkPreview["metadata"]) => Promise<Suggestion | null>;
   saveLink: (link: NewLink) => Promise<Link>;
   updateLink: (id: string, patch: LinkUpdate) => Promise<void>;
   deleteLink: (id: string) => Promise<void>;
@@ -210,6 +211,17 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   // ---------------------------------------------------------------- links
 
+  // Asked separately from the preview, so the preview can show before the suggestion is ready
+  const suggestCollection = useCallback(async (page: LinkPreview["metadata"]) => {
+    const { url, title, description, domain, siteName, contentType } = page;
+    const { suggestion } = await api<{ suggestion: Suggestion | null }>("/categorise", {
+      method: "POST",
+      body: { url, title, description, domain, siteName, contentType },
+      slowNotice: false,
+    });
+    return suggestion;
+  }, []);
+
   const previewLink = useCallback(
     (url: string) => api<LinkPreview>("/metadata", { method: "POST", body: { url }, slowNotice: false }),
     [],
@@ -346,6 +358,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       collectionById,
       getLink,
       previewLink,
+      suggestCollection,
       saveLink,
       updateLink,
       deleteLink,
@@ -360,7 +373,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       deleteCollection,
     }),
     [
-      feed, loadFeed, loadMore, refreshFeed, collections, collectionsStatus, collectionById, getLink, previewLink, saveLink,
+      feed, loadFeed, loadMore, refreshFeed, collections, collectionsStatus, collectionById, getLink, previewLink, suggestCollection, saveLink,
       updateLink, deleteLink, toggleFavourite, markOpened, pickSurprise, relatedLinks, ask, addExamples, createCollection, updateCollection,
       deleteCollection,
     ],

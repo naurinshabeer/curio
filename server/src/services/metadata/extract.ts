@@ -26,8 +26,23 @@ export interface PageMetadata {
   contentType: ContentType;
 }
 
+/**
+ * Everything we read lives in <head>, except two things that some sites put in the
+ * body: JSON-LD blocks and the first <h1>. Parsing a whole 1.5 MB page into a tree
+ * takes ~180 ms on a full CPU core (seconds on a small free server); parsing just
+ * these pieces takes ~1 ms. A quick text search finds them without building the tree.
+ */
+export function relevantHtml(html: string): string {
+  const headEnd = html.search(/<\/head\s*>/i);
+  if (headEnd === -1) return html; // no clear <head>: unusual page, parse it all
+  const body = html.slice(headEnd);
+  const jsonLd = body.match(/<script[^>]*application\/ld\+json[^>]*>[\s\S]*?<\/script>/gi) ?? [];
+  const h1 = /<h1[\s>][\s\S]*?<\/h1>/i.exec(body)?.[0] ?? "";
+  return `${html.slice(0, headEnd)}${jsonLd.join("\n")}</head><body>${h1}</body></html>`;
+}
+
 export function extractMetadata(html: string, pageUrl: URL): PageMetadata {
-  const $ = cheerio.load(html);
+  const $ = cheerio.load(relevantHtml(html));
 
   // Read a <meta> tag by property= or name= (sites use both, inconsistently)
   const meta = (...keys: string[]): string | null => {

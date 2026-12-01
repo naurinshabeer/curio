@@ -1,10 +1,10 @@
 import { ArrowLeft, ClipboardPaste, Link2 } from "lucide-react";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Sheet } from "@/components/ui/Sheet";
 import { timeAgo } from "@/lib/format";
 import { useLibrary } from "@/state/LibraryContext";
 import { useUi } from "@/state/UiContext";
-import type { LinkPreview, NewLink } from "@/types";
+import type { LinkPreview, NewLink, Suggestion } from "@/types";
 import { LinkForm } from "./LinkForm";
 
 /**
@@ -15,18 +15,26 @@ import { LinkForm } from "./LinkForm";
  *     +--------- error -----------+------ Back -----+
  *
  * Modelling it this way means the UI can never show two steps at once.
+ *
+ * The collection suggestion is fetched separately, after the preview. It can take
+ * a few seconds (AI), so the details appear first and the suggestion fills in later,
+ * unless you've already picked a collection yourself.
  */
 type Step = "enter" | "loading" | "review" | "saving";
 
 export function SaveLinkDialog() {
   const { saveOpen, setSaveOpen, showToast, sharedUrl, clearSharedUrl } = useUi();
-  const { previewLink, saveLink, collectionById } = useLibrary();
+  const { previewLink, suggestCollection, saveLink, collectionById } = useLibrary();
 
   const [step, setStep] = useState<Step>("enter");
   const [url, setUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<LinkPreview | null>(null);
   const [draft, setDraft] = useState<NewLink | null>(null);
+  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const pickedByUser = useRef(false); // once you choose a collection, a late suggestion won't change it
+  const previewId = useRef(0); // ignore a suggestion that arrives for a link you've since changed
 
   function close() {
     setSaveOpen(false);
@@ -35,6 +43,9 @@ export function SaveLinkDialog() {
     setError(null);
     setPreview(null);
     setDraft(null);
+    setSuggestion(null);
+    setSuggesting(false);
+    previewId.current++;
   }
 
   // Shared from another app: fill in the link and fetch the preview straight away
@@ -54,17 +65,29 @@ export function SaveLinkDialog() {
   async function loadPreview(target: string) {
     setError(null);
     setStep("loading");
+    const id = ++previewId.current;
     try {
       const result = await previewLink(target);
+      if (id !== previewId.current) return; // closed or changed while loading
       setPreview(result);
-      // Pre-select Curio's suggestion, if it has one. "auto" records that Curio chose it.
-      setDraft({
-        ...result.metadata,
-        collectionId: result.suggestion?.collectionId ?? null,
-        categorySource: result.suggestion ? "auto" : undefined,
-        notes: null,
-      });
+      setDraft({ ...result.metadata, collectionId: null, notes: null });
+      setSuggestion(null);
+      pickedByUser.current = false;
       setStep("review");
+
+      // Now ask for a collection, without making you wait for it
+      setSuggesting(true);
+      suggestCollection(result.metadata)
+        .then((suggested) => {
+          if (id !== previewId.current) return;
+          setSuggestion(suggested);
+          // Pre-select it, unless you already chose. "auto" records that Curio chose it.
+          if (suggested && !pickedByUser.current) {
+            setDraft((d) => (d ? { ...d, collectionId: suggested.collectionId, categorySource: "auto" } : d));
+          }
+        })
+        .catch(() => {}) // no suggestion is fine: the link can stay unsorted
+        .finally(() => id === previewId.current && setSuggesting(false));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't read that link.");
       setStep("enter");
@@ -155,7 +178,11 @@ export function SaveLinkDialog() {
         <form onSubmit={save} className="px-5 pb-7 pt-7 sm:px-8 sm:pb-8">
           <button
             type="button"
-            onClick={() => setStep("enter")}
+            onClick={() => {
+              previewId.current++; // drop the pending suggestion for this link
+              setSuggesting(false);
+              setStep("enter");
+            }}
             className="mb-3 inline-flex items-center gap-1.5 text-[14px] font-bold underline-offset-4 hover:underline"
           >
             <ArrowLeft size={16} strokeWidth={2.5} />
@@ -172,14 +199,16 @@ export function SaveLinkDialog() {
           <div className="mt-6">
             <LinkForm
               value={draft}
-              suggestion={preview.suggestion}
-              onChange={(next) =>
+              suggestion={suggestion}
+              suggesting={suggesting}
+              onChange={(next) => {
+                if (next.collectionId !== draft.collectionId) pickedByUser.current = true;
                 setDraft({
                   ...next,
                   // Kept the suggestion -> "auto". Picked something else -> "manual".
-                  categorySource: next.collectionId && next.collectionId === preview.suggestion?.collectionId ? "auto" : "manual",
-                })
-              }
+                  categorySource: next.collectionId && next.collectionId === suggestion?.collectionId ? "auto" : "manual",
+                });
+              }}
             />
           </div>
 

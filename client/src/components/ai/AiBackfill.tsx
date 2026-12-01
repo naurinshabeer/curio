@@ -4,7 +4,8 @@ import { api } from "@/lib/api";
 import { useUi } from "@/state/UiContext";
 
 /**
- * Links saved before AI search existed have no embedding yet.
+ * Links saved before an AI feature existed need catching up: an embedding
+ * (search by meaning) and, with a language model set up, AI search keywords.
  * When the app opens, this asks the server how many are missing and works
  * through them in small batches, showing progress. Usually it finds nothing to do.
  */
@@ -20,14 +21,17 @@ export function AiBackfill() {
         if (!status.enabled || status.remaining === 0) return;
         const total = status.remaining;
         let done = 0;
+        let left = total;
         setProgress({ done, total });
         while (!stopped) {
           const batch = await api<{ processed: number; remaining: number }>("/ai/backfill", { method: "POST", slowNotice: false });
           done += batch.processed;
+          left = batch.remaining;
           setProgress({ done: Math.min(done, total), total });
+          // processed 0 = paused (e.g. the AI provider's free limit); it carries on next time the app opens
           if (batch.remaining === 0 || batch.processed === 0) break;
         }
-        if (!stopped) showToast("Search by meaning is ready");
+        if (!stopped && left === 0) showToast("Smart search is ready");
       } catch {
         // Not set up yet (migration 0003 not run, or the model can't load). Keyword search still works.
       } finally {

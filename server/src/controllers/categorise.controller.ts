@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getAuth } from "../middleware/requireAuth.js";
 import { suggestCollection } from "../services/categorise/index.js";
 import { CONTENT_TYPES } from "../types/models.js";
+import { StepTimer } from "../utils/timing.js";
 
 const Body = z.object({
   url: z.string().max(2048).default(""),
@@ -15,10 +16,16 @@ const Body = z.object({
 
 /**
  * POST /api/categorise  { title, description, url, ... }  ->  { suggestion }
- * The save flow gets a suggestion with its preview; this endpoint lets the app
- * ask again later (for example after you edit a link's title).
+ * The save dialog calls this right after the preview arrives, so the preview
+ * shows straight away and the suggestion fills in a moment later.
  */
 export const categorise: RequestHandler = async (req, res) => {
   const { db } = getAuth(req);
-  res.json({ suggestion: await suggestCollection(db, Body.parse(req.body)) });
+  const input = Body.parse(req.body);
+  const timer = new StepTimer();
+  const suggestion = await suggestCollection(db, input);
+  timer.mark(suggestion?.source ?? "none"); // which step decided: rules, similarity or ai
+  res.setHeader("Server-Timing", timer.header());
+  console.log(`[timing] categorise ${input.domain}: ${timer.summary()}`);
+  res.json({ suggestion });
 };

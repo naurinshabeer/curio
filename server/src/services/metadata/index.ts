@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "../../utils/httpError.js";
-import { suggestCollection, type Suggestion } from "../categorise/index.js";
+import type { StepTimer } from "../../utils/timing.js";
 import { detectContentType } from "./contentType.js";
 import { domainOf, extractMetadata, type PageMetadata } from "./extract.js";
 import { fetchHtml } from "./safeFetch.js";
@@ -10,7 +10,11 @@ import { youTubeThumbnail, youTubeVideoId } from "./youtube.js";
 /**
  * The whole "paste a link -> get a preview" pipeline:
  *   parse + validate -> fetch safely -> read the metadata -> patch known sites
- *   -> check for duplicates -> suggest a collection
+ *   -> check for duplicates
+ *
+ * Suggesting a collection is a separate request (POST /api/categorise) that the app
+ * makes right after this one. It can involve the AI model or an LLM call, and you
+ * shouldn't have to wait for that just to see the preview.
  *
  * Some sites block automated requests or time out. That's normal, so instead of
  * failing we return a bare-bones preview plus a `warning`, and the user fills in the rest.
@@ -20,13 +24,12 @@ export interface LinkPreview {
   metadata: PageMetadata;
   warning: string | null; // shown to the user when we couldn't read the page
   alreadySaved: { id: string; createdAt: string } | null;
-  suggestion: Suggestion | null; // which of your collections it probably belongs in
 }
 
 /** Errors that mean "don't save this at all" rather than "couldn't read it" */
 const HARD_FAILURES = new Set(["invalid_url", "blocked_url"]);
 
-export async function getLinkPreview(rawUrl: string, db: SupabaseClient): Promise<LinkPreview> {
+export async function getLinkPreview(rawUrl: string, db: SupabaseClient, timer?: StepTimer): Promise<LinkPreview> {
   const url = parseUserUrl(rawUrl); // throws a 400 for unsafe or malformed URLs
 
   let metadata: PageMetadata;
@@ -34,8 +37,11 @@ export async function getLinkPreview(rawUrl: string, db: SupabaseClient): Promis
 
   try {
     const page = await fetchHtml(url);
+    timer?.mark("fetch");
     metadata = extractMetadata(page.html, page.finalUrl);
+    timer?.mark("parse");
   } catch (err) {
+    timer?.mark("fetch-failed");
     if (err instanceof HttpError && HARD_FAILURES.has(err.code)) throw err;
     metadata = fallbackMetadata(url);
     warning = `${err instanceof HttpError ? err.message : "Couldn't read that page."} You can fill in the details yourself.`;
@@ -49,13 +55,9 @@ export async function getLinkPreview(rawUrl: string, db: SupabaseClient): Promis
     if (warning) warning = null; // the id-based thumbnail is good enough
   }
 
-  // These two don't depend on each other, so run them at the same time
-  const [alreadySaved, suggestion] = await Promise.all([
-    findExisting(db, [url.toString(), metadata.url]),
-    suggestCollection(db, metadata),
-  ]);
-
-  return { metadata, warning, alreadySaved, suggestion };
+  const alreadySaved = await findExisting(db, [url.toString(), metadata.url]);
+  timer?.mark("db");
+  return { metadata, warning, alreadySaved };
 }
 
 /** What we know from the URL alone. */

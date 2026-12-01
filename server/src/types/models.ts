@@ -43,6 +43,7 @@ export interface LinkRow {
   created_at: string;
   updated_at: string;
   last_opened_at: string | null;
+  ai_keywords?: string | null; // migration 0006; null = not generated yet
   open_count: number;
 }
 
@@ -73,6 +74,7 @@ export interface LinkDto {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string | null;
+  aiKeywords: string | null; // search words written by AI (migration 0006)
   matchedBy?: "keyword" | "meaning"; // in search results: did the words match, or only the meaning?
 }
 
@@ -101,4 +103,5 @@ export const toLinkDto = (row: LinkRow): LinkDto => ({
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   lastOpenedAt: row.last_opened_at,
+  aiKeywords: row.ai_keywords ?? null,
 });

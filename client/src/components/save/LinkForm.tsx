@@ -17,11 +17,14 @@ export function LinkForm({
   value,
   onChange,
   suggestion = null,
+  suggesting = false,
   allowImageRemoval = true,
 }: {
   value: NewLink;
   onChange: (next: NewLink) => void;
   suggestion?: Suggestion | null;
+  suggesting?: boolean; // a suggestion is on its way
+
   allowImageRemoval?: boolean;
 }) {
   const { collections, collectionById, createCollection } = useLibrary();
@@ -145,6 +148,12 @@ export function LinkForm({
         )}
         {addError && <p className="mt-2 text-[13px] font-semibold">{addError}</p>}
 
+        {suggesting && !suggested && (
+          <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-ink-soft" role="status">
+            <Sparkles size={14} strokeWidth={2.5} className="shrink-0 animate-pulse" />
+            Finding a collection…
+          </p>
+        )}
         {suggested && (
           <p className="mt-2.5 flex items-start gap-1.5 text-[13px] text-ink-soft">
             <Sparkles size={14} strokeWidth={2.5} className="mt-0.5 shrink-0" />

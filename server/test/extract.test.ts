@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { detectContentType } from "../src/services/metadata/contentType.js";
-import { extractMetadata } from "../src/services/metadata/extract.js";
+import { extractMetadata, relevantHtml } from "../src/services/metadata/extract.js";
 import { youTubeVideoId } from "../src/services/metadata/youtube.js";
 
 describe("extractMetadata", () => {
@@ -68,5 +68,32 @@ describe("youTubeVideoId", () => {
     assert.equal(youTubeVideoId(new URL("https://youtu.be/dQw4w9WgXcQ")), "dQw4w9WgXcQ");
     assert.equal(youTubeVideoId(new URL("https://youtube.com/shorts/dQw4w9WgXcQ")), "dQw4w9WgXcQ");
     assert.equal(youTubeVideoId(new URL("https://youtube.com/feed/trending")), null);
+  });
+});
+
+describe("relevantHtml (parse only what we read)", () => {
+  const filler = "<p>" + "words ".repeat(5000) + "</p>";
+  const page = `<html><head><title>Head title</title><meta property="og:image" content="/a.jpg"></head>
+    <body>${filler}<h1>Big <em>heading</em></h1>${filler}
+    <script type="application/ld+json">{"@type":"Recipe"}</script>${filler}</body></html>`;
+
+  it("keeps the head, JSON-LD from the body and the first h1, and drops the rest", () => {
+    const slim = relevantHtml(page);
+    assert.ok(slim.length < 500, `expected a small document, got ${slim.length} characters`);
+    assert.match(slim, /Head title/);
+    assert.match(slim, /"@type":"Recipe"/);
+    assert.match(slim, /<h1>Big <em>heading<\/em><\/h1>/);
+  });
+
+  it("still finds a Recipe declared in the body", () => {
+    const m = extractMetadata(page, new URL("https://food.example/r"));
+    assert.equal(m.title, "Head title");
+    assert.equal(m.contentType, "recipe");
+    assert.equal(m.thumbnailUrl, "https://food.example/a.jpg");
+  });
+
+  it("uses the body's h1 when the head has no title", () => {
+    const html = `<html><head></head><body>${filler}<h1>Only heading</h1></body></html>`;
+    assert.equal(extractMetadata(html, new URL("https://x.example/")).title, "Only heading");
   });
 });

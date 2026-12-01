@@ -50,6 +50,7 @@ export interface Link {
   createdAt: string;
   updatedAt: string;
   lastOpenedAt: string | null;
+  aiKeywords?: string | null; // search words written by AI when the link was saved
   /** Only in search results: "meaning" = found by AI (similar meaning), not by matching words */
   matchedBy?: "keyword" | "meaning";
 }
@@ -69,7 +70,6 @@ export interface LinkPreview {
   };
   warning: string | null;
   alreadySaved: { id: string; createdAt: string } | null;
-  suggestion: Suggestion | null;
 }
 
 /** Curio's guess at which collection a link belongs in, and why */

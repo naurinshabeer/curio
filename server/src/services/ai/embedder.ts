@@ -115,8 +115,9 @@ export function linkEmbeddingText(link: {
   notes?: string | null;
   siteName?: string | null;
   domain?: string | null;
+  aiKeywords?: string | null;
 }): string {
-  return [link.title, link.description, link.notes, link.siteName ?? link.domain]
+  return [link.title, link.description, link.notes, link.siteName ?? link.domain, link.aiKeywords]
     .map((part) => part?.trim())
     .filter(Boolean)
     .join("\n")

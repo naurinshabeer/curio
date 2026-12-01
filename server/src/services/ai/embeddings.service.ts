@@ -23,6 +23,7 @@ interface EmbeddableLink {
   notes?: string | null;
   siteName?: string | null;
   domain?: string | null;
+  aiKeywords?: string | null;
 }
 
 /** Compute and store vectors for these links (insert, or replace an older one). */
@@ -81,13 +82,13 @@ export async function embedQuerySafely(query: string): Promise<string | null> {
 export async function backfillEmbeddings(db: SupabaseClient, userId: string, batchSize = 24) {
   const { data, error } = await db.rpc("links_needing_embeddings", { p_model: embedder.model, p_limit: batchSize });
   if (error) throw error;
-  const rows = (data ?? []) as { id: string; title: string; description: string | null; notes: string | null; domain: string; site_name: string | null; remaining: number }[];
+  const rows = (data ?? []) as { id: string; title: string; description: string | null; notes: string | null; domain: string; site_name: string | null; ai_keywords?: string | null; remaining: number }[];
   if (rows.length === 0) return { processed: 0, remaining: 0 };
 
   await storeEmbeddings(
     db,
     userId,
-    rows.map((r) => ({ id: r.id, title: r.title, description: r.description, notes: r.notes, domain: r.domain, siteName: r.site_name })),
+    rows.map((r) => ({ id: r.id, title: r.title, description: r.description, notes: r.notes, domain: r.domain, siteName: r.site_name, aiKeywords: r.ai_keywords })),
   );
   return { processed: rows.length, remaining: Math.max(0, Number(rows[0].remaining) - rows.length) };
 }

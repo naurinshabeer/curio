@@ -27,9 +27,18 @@ It installs on Android like a native app and shows up in the phone's Share menu.
 
 ## The AI parts
 
-All three use the same building block: **embeddings**, lists of 384 numbers that capture what a piece of text is about. The model (`bge-small-en-v1.5`, 34 MB) runs **inside the Express server**, so it costs nothing per request and link text never leaves the server for search. The vectors live in Postgres via **pgvector**, with an HNSW index.
+They're built on **embeddings**, lists of 384 numbers that capture what a piece of text is about. The model (`bge-small-en-v1.5`, 34 MB) runs **inside the Express server**, so it costs nothing per request and link text never leaves the server for search. The vectors live in Postgres via **pgvector**, with an HNSW index.
 
-**1. Hybrid search.** Each search combines Postgres full-text search with vector similarity. A raw similarity threshold proved unreliable, because unrelated text still scores about 0.45 with this model. A result found only by meaning must therefore stand out statistically from the rest of *your* library: a z-score of at least 1.75, among the top 12. Keyword matches always count.
+**1. Hybrid search with AI keywords.** Each search combines Postgres full-text search with vector similarity. The small model turned out weak at one-word searches: "sweet" scores a brownie recipe about the same as an unrelated article. So when a link is saved, an LLM writes about 10 words people might search for it by ("dessert, sweet, baking…") in the background. This is *document expansion*. The keywords are indexed at the lowest weight, so title matches still rank first, and they're folded into the link's embedding. A result found only by meaning must also stand out from the rest of *your* library: a z-score of at least 2, with similarity of at least 0.6.
+
+Measured on a 40-link test library with 24 searches, 6 of which should find nothing (`server/eval/`, run with `npx tsx eval/search.ts`):
+
+| | Right links found | Wrong results shown | …on searches that should find nothing |
+|---|---|---|---|
+| Embeddings only (first version) | 72% | 28 | 13 |
+| With AI keywords and the stricter rule | **86%** | **6** | **0** |
+
+The test set's keywords were written by hand to resemble model output, so the second row is an estimate. The same change cut off-topic "You also saved" suggestions from 31 of 77 to 4 of 36.
 
 **2. Categorisation as a cascade.** Each step is tried in order and only hands over when unsure:
 
@@ -53,7 +62,8 @@ When it isn't sure, it suggests nothing rather than something wrong.
 - **Security by default.** Every table has Postgres Row Level Security, and the API queries Supabase *as the logged-in user*. There's no admin key on the server, so a bug in the API still can't read someone else's data. Foreign keys include `user_id`, so the database itself refuses to file your link into another person's collection.
 - **Safe link fetching (SSRF protection).** Fetching arbitrary URLs from a server is a classic attack route (e.g. `http://169.254.169.254` for cloud credentials). The server resolves DNS itself, rejects private, loopback and link-local addresses, and connects to the exact IP it checked, which defeats DNS rebinding. It re-checks every redirect, and enforces size limits, time limits and per-user rate limits.
 - **Installable app (PWA).** A hand-written service worker (network-first pages, cache-first hashed assets, the API never cached), a web app manifest with an Android share target, and a strict Content Security Policy.
-- **Tested.** 101 automated tests (`npm test -w server`) cover the URL-safety rules, HTML metadata extraction, request validation, the classifiers (scored on realistic links), the LLM client and the RAG prompt and citation logic.
+- **Fast on a tiny server.** The free plan gets a tenth of a CPU core, so the save dialog shows a link's preview as soon as the page is read, and the collection suggestion (which may call an LLM) arrives separately. Only the parts of a page that are actually used get parsed, which is 20 times faster on large pages, and the AI model loads when the server starts. The save flow's steps are timed with `Server-Timing` headers, visible in the browser's DevTools.
+- **Tested.** 110 automated tests (`npm test -w server`) cover the URL-safety rules, HTML metadata extraction, request validation, the classifiers (scored on realistic links), the LLM client, the AI keyword cleaning and the RAG prompt and citation logic. A separate evaluation script (`server/eval/`) measures search quality.
 - **Free to run.** One Render web service serves both the API and the built React app. Supabase hosts the database and logins, and the AI search model runs locally inside the server.
 
 ## How it fits together

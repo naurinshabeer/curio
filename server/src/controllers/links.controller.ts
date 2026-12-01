@@ -2,6 +2,7 @@ import type { RequestHandler } from "express";
 import { z } from "zod";
 import { getAuth } from "../middleware/requireAuth.js";
 import { embedLinkSafely, embedQuerySafely } from "../services/ai/embeddings.service.js";
+import { addKeywordsInBackground, resetKeywords } from "../services/ai/keywords.service.js";
 import * as links from "../services/links.service.js";
 import { domainOf } from "../services/metadata/extract.js";
 import { parseUserUrl } from "../services/metadata/urlSafety.js";
@@ -24,6 +25,7 @@ export const createLink: RequestHandler = async (req, res) => {
   const link = await links.createLink(db, userId, { ...body, url: url.toString(), domain: domainOf(url) });
   await embedLinkSafely(db, userId, link); // so it's findable by meaning straight away
   res.status(201).json({ link });
+  addKeywordsInBackground(db, userId, link); // AI search words, after you've got your answer
 };
 
 /** GET /api/links?q=&collection=&type=&favourites=&archived=&sort=&limit=&offset= */
@@ -46,15 +48,16 @@ export const surprise: RequestHandler = async (req, res) => {
 
 /** PATCH /api/links/:id */
 export const updateLink: RequestHandler = async (req, res) => {
-  const { db } = getAuth(req);
+  const { db, userId } = getAuth(req);
   const { id } = IdParams.parse(req.params);
   const patch = UpdateBody.parse(req.body);
+  const topicChanged = patch.title !== undefined || patch.description !== undefined;
+  if (topicChanged) await resetKeywords(db, id); // they described the old text
   const link = await links.updateLink(db, id, patch);
   // The words changed, so the meaning might have too
-  if (patch.title !== undefined || patch.description !== undefined || patch.notes !== undefined) {
-    await embedLinkSafely(db, getAuth(req).userId, link);
-  }
+  if (topicChanged || patch.notes !== undefined) await embedLinkSafely(db, userId, link);
   res.json({ link });
+  if (topicChanged) addKeywordsInBackground(db, userId, link);
 };
 
 /** DELETE /api/links/:id  ->  204 No Content (success, nothing to send back) */
